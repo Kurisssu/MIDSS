@@ -321,35 +321,17 @@
   <data name="Welcome.ConfidencePct" xml:space="preserve">
     <value>{0}% confidence</value>
   </data>
-  <data name="Welcome.DemoCTChest" xml:space="preserve">
-    <value>Chest CT</value>
-  </data>
-  <data name="Welcome.DemoBrainMRI" xml:space="preserve">
-    <value>Brain MRI</value>
-  </data>
-  <data name="Welcome.DemoUltrasound" xml:space="preserve">
-    <value>Ultrasound</value>
-  </data>
-  <data name="Welcome.DemoXRay" xml:space="preserve">
-    <value>X-ray</value>
-  </data>
-  <data name="Welcome.PatientNo" xml:space="preserve">
-    <value>Patient #{0}</value>
-  </data>
-  <data name="Welcome.StudyNo" xml:space="preserve">
-    <value>Study #{0}</value>
-  </data>
   <data name="Welcome.HoursAgo" xml:space="preserve">
     <value>{0} hours ago</value>
   </data>
+  <data name="Welcome.MinutesAgo" xml:space="preserve">
+    <value>{0} min ago</value>
+  </data>
+  <data name="Welcome.SeriesCount" xml:space="preserve">
+    <value>{0} series</value>
+  </data>
   <data name="Welcome.YesterdayAt" xml:space="preserve">
     <value>yesterday, {0}</value>
-  </data>
-  <data name="Welcome.ImagesCount" xml:space="preserve">
-    <value>{0} images</value>
-  </data>
-  <data name="Welcome.Retinopathy" xml:space="preserve">
-    <value>Retinopathy</value>
   </data>
   <data name="Common.Reload" xml:space="preserve">
     <value>Reload</value>

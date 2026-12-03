@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Midss.Core.Contracts.AI;
 using Midss.Core.Contracts.Auth;
+using Midss.Core.Contracts.Dashboard;
 using Midss.Core.Contracts.FL;
 using Midss.Core.Contracts.Institutions;
 using Midss.Core.Contracts.Studies;
@@ -83,6 +84,16 @@ public sealed class MidssApiClient
         {
             // Logout is idempotent client-side too — don't surface network errors.
         }
+    }
+
+    // ── Dashboard ────────────────────────────────────────
+
+    public async Task<DashboardDto?> GetDashboardAsync()
+    {
+        AttachToken();
+        var resp = await _http.GetAsync("api/dashboard");
+        if (!resp.IsSuccessStatusCode) return null;
+        return await resp.Content.ReadFromJsonAsync<DashboardDto>(JsonOpts);
     }
 
     // ── Worklist (local DB) ──────────────────────────────

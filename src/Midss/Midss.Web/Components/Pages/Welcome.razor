@@ -1,8 +1,10 @@
 @page "/"
 @attribute [Authorize]
 @using System.Globalization
+@using Midss.Core.Contracts.Dashboard
 @inject NavigationManager Navigation
 @inject AuthTokenStore TokenStore
+@inject MidssApiClient Api
 @inject IStringLocalizer<SharedResource> L
 
 <PageTitle>@L["Welcome.PageTitle"]</PageTitle>
@@ -238,23 +240,58 @@
     /// </summary>
     private bool _isManager => TokenStore.IsSuperAdmin || TokenStore.Roles.Contains("Admin");
 
-    // TODO: Replace with real API call to /api/dashboard/stats
-    private DashboardStats _stats = new()
-    {
-        StudiesThisMonth    = 142,
-        StudiesTrendPct     = 12,
-        AiAnalysesThisMonth = 28,
-        AiAnalysesTrendPct  = 5,
-        InProgress          = 3,
-        ActiveUsers         = 12
-    };
-
-    // TODO: Replace with real API call to /api/dashboard/recent-studies
-    // Demo data is built in OnInitialized so the localizer is available.
+    // Filled from GET /api/dashboard (scoped to the user's institution by the API).
+    private DashboardStats _stats = new();
     private List<RecentStudy> _recentStudies = [];
-
-    // TODO: Replace with real API call to /api/dashboard/recent-analyses
     private List<RecentAnalysis> _recentAnalyses = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var dashboard = await Api.GetDashboardAsync();
+        if (dashboard is null)
+            return;
+
+        _stats = new DashboardStats
+        {
+            StudiesThisMonth    = dashboard.StudiesThisMonth,
+            StudiesTrendPct     = dashboard.StudiesTrendPct,
+            AiAnalysesThisMonth = dashboard.AiAnalysesThisMonth,
+            AiAnalysesTrendPct  = dashboard.AiAnalysesTrendPct,
+            InProgress          = dashboard.InProgress,
+            ActiveUsers         = dashboard.ActiveUsers ?? 0
+        };
+
+        _recentStudies = dashboard.RecentStudies.Select(s => new RecentStudy
+        {
+            Modality     = s.Modalities.Count > 0 ? string.Join(", ", s.Modalities) : "—",
+            PatientLabel = s.PatientName ?? s.PatientId ?? s.OrthancStudyId,
+            RelativeTime = FormatRelative(s.AddedAtUtc),
+            Meta         = L["Welcome.SeriesCount", s.SeriesCount]
+        }).ToList();
+
+        _recentAnalyses = dashboard.RecentAnalyses.Select(a => new RecentAnalysis
+        {
+            AnalysisType   = a.ModelName,
+            Confidence     = (int)Math.Round((a.Confidence ?? 0m) * 100m),
+            StudyLabel     = a.StudyLabel,
+            PredictedClass = a.PredictedClassName ?? $"#{a.PredictionClass}",
+            // No severity metadata on the model: neutral badge rather than a misleading colour.
+            SeverityClass  = a.Severity ?? "unknown"
+        }).ToList();
+    }
+
+    private string FormatRelative(DateTime utc)
+    {
+        var local = utc.ToLocalTime();
+        var elapsed = DateTime.Now - local;
+        if (elapsed.TotalHours < 1)
+            return L["Welcome.MinutesAgo", Math.Max(1, (int)elapsed.TotalMinutes)];
+        if (local.Date == DateTime.Today)
+            return L["Welcome.HoursAgo", (int)elapsed.TotalHours];
+        if (local.Date == DateTime.Today.AddDays(-1))
+            return L["Welcome.YesterdayAt", local.ToString("HH:mm", CultureInfo.CurrentCulture)];
+        return local.ToString("d MMM yyyy", CultureInfo.CurrentCulture);
+    }
 
     protected override void OnInitialized()
     {
@@ -267,22 +304,6 @@
             >= 18 and < 22 => L["Welcome.GoodEvening"],
             _              => L["Welcome.GoodNight"]
         };
-
-        _recentStudies =
-        [
-            new() { Modality = L["Welcome.DemoCTChest"],    PatientLabel = L["Welcome.PatientNo", 1245], RelativeTime = L["Welcome.HoursAgo", 2],       Meta = L["Welcome.ImagesCount", 128] },
-            new() { Modality = L["Welcome.DemoBrainMRI"],   PatientLabel = L["Welcome.PatientNo", 1244], RelativeTime = L["Welcome.HoursAgo", 5],       Meta = L["Welcome.ImagesCount", 64]  },
-            new() { Modality = L["Welcome.DemoUltrasound"], PatientLabel = L["Welcome.PatientNo", 1243], RelativeTime = L["Welcome.YesterdayAt", "14:30"], Meta = L["Welcome.ImagesCount", 12] },
-            new() { Modality = L["Welcome.DemoXRay"],       PatientLabel = L["Welcome.PatientNo", 1242], RelativeTime = L["Welcome.YesterdayAt", "09:15"], Meta = L["Welcome.ImagesCount", 3]  },
-        ];
-
-        _recentAnalyses =
-        [
-            new() { AnalysisType = L["Welcome.Retinopathy"], Confidence = 96, StudyLabel = L["Welcome.StudyNo", 8821], PredictedClass = "Moderate DR", SeverityClass = "moderate" },
-            new() { AnalysisType = L["Welcome.Retinopathy"], Confidence = 99, StudyLabel = L["Welcome.StudyNo", 8820], PredictedClass = "No DR",       SeverityClass = "none"     },
-            new() { AnalysisType = L["Welcome.Retinopathy"], Confidence = 87, StudyLabel = L["Welcome.StudyNo", 8819], PredictedClass = "Mild DR",     SeverityClass = "mild"     },
-            new() { AnalysisType = L["Welcome.Retinopathy"], Confidence = 94, StudyLabel = L["Welcome.StudyNo", 8818], PredictedClass = "Severe DR",   SeverityClass = "severe"   },
-        ];
 
         var email = TokenStore.Email ?? "";
         var local = email.Contains('@') ? email[..email.IndexOf('@')] : email;
