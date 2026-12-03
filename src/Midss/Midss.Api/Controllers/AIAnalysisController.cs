@@ -17,7 +17,7 @@ namespace Midss.Api.Controllers;
 [Authorize]
 public class AIAnalysisController : ControllerBase
 {
-    private readonly AIAnalysisJobScheduler _scheduler;
+    private readonly IAnalysisJobScheduler _scheduler;
     private readonly IAIInferenceService _inferenceService;
     private readonly IAIModelSelectorService _modelSelector;
     private readonly IModelStorageService _modelStorage;
@@ -26,7 +26,7 @@ public class AIAnalysisController : ControllerBase
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     public AIAnalysisController(
-        AIAnalysisJobScheduler scheduler,
+        IAnalysisJobScheduler scheduler,
         IAIInferenceService inferenceService,
         IAIModelSelectorService modelSelector,
         IModelStorageService modelStorage,

@@ -227,7 +227,7 @@ builder.Services.AddHangfire(cfg =>
 builder.Services.AddHangfireServer();
 
 // AI Analysis Job Scheduler
-builder.Services.AddScoped<AIAnalysisJobScheduler>();
+builder.Services.AddScoped<IAnalysisJobScheduler, AIAnalysisJobScheduler>();
 builder.Services.AddScoped<FLSessionMonitorHangfireJob>();
 
 // MinIO client for AI model storage

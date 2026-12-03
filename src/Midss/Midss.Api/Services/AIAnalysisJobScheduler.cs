@@ -9,7 +9,7 @@ namespace Midss.Api.Services
     /// Schedules AI analysis jobs for execution via Hangfire background queue.
     /// Ensures job records are persisted with Hangfire job ID for tracking.
     /// </summary>
-    public class AIAnalysisJobScheduler
+    public sealed class AIAnalysisJobScheduler : IAnalysisJobScheduler
     {
         private readonly IBackgroundJobClient _jobs;
         private readonly AppDbContext _db;
