@@ -41,10 +41,26 @@ public sealed class AIAnalysisJobSchedulerTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => scheduler.EnqueueAsync(Guid.NewGuid(), CancellationToken.None));
     }
 
+    [Fact]
+    public void Dequeue_MovesTheQueuedCommandToDeleted()
+    {
+        using var db = TestDb.Create(new FakeTenantContext());
+        var queue = new RecordingJobClient();
+        IAnalysisJobScheduler scheduler = new AIAnalysisJobScheduler(queue, db, NullLogger<AIAnalysisJobScheduler>.Instance);
+
+        Assert.True(scheduler.Dequeue("hf-7"));
+
+        var (jobId, state) = Assert.Single(queue.StateChanges);
+        Assert.Equal("hf-7", jobId);
+        Assert.IsType<DeletedState>(state);
+    }
+
     /// <summary>Hangfire client that records the command objects instead of persisting them.</summary>
     private sealed class RecordingJobClient : IBackgroundJobClient
     {
         public List<Job> Created { get; } = [];
+
+        public List<(string JobId, IState State)> StateChanges { get; } = [];
 
         public string Create(Job job, IState state)
         {
@@ -52,6 +68,10 @@ public sealed class AIAnalysisJobSchedulerTests
             return $"hf-{Created.Count}";
         }
 
-        public bool ChangeState(string jobId, IState state, string expectedState) => true;
+        public bool ChangeState(string jobId, IState state, string expectedState)
+        {
+            StateChanges.Add((jobId, state));
+            return true;
+        }
     }
 }

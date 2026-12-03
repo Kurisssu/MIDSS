@@ -81,7 +81,7 @@ public class AIAnalysisController : ControllerBase
                 ModelId = request.ModelId ?? Guid.Empty,
                 PerformedByUserId = userId,
                 PerformedByUserName = userName,
-                Status = "Queued",
+                Status = AnalysisJobStatus.Queued,
                 CreatedAtUtc = DateTime.UtcNow
             };
 
@@ -98,7 +98,7 @@ public class AIAnalysisController : ControllerBase
             // Return job ID + status (client will poll for results)
             return Accepted(new StartAnalysisResponseDto(
                 JobId: job.Id,
-                Status: "Queued",
+                Status: AnalysisJobStatus.Queued,
                 CreatedAt: job.CreatedAtUtc
             ));
         }
@@ -197,10 +197,10 @@ public class AIAnalysisController : ControllerBase
         var ordered = jobs
             .OrderBy(j => j.Status switch
             {
-                "Running" => 0,
-                "Queued" => 1,
-                "Completed" => 2,
-                "Failed" => 3,
+                AnalysisJobStatus.Running => 0,
+                AnalysisJobStatus.Queued => 1,
+                AnalysisJobStatus.Completed => 2,
+                AnalysisJobStatus.Failed => 3,
                 _ => 4
             })
             .ThenByDescending(j => j.CreatedAt)
@@ -261,7 +261,7 @@ public class AIAnalysisController : ControllerBase
         if (!canAccessStudy)
             return NotFound(new { error = "Job not found" });
 
-        if (job.Status != "Completed")
+        if (job.Status != AnalysisJobStatus.Completed)
             return BadRequest(new { error = "Job not completed yet", status = job.Status });
 
         var result = await MapToDto(job);
@@ -286,20 +286,22 @@ public class AIAnalysisController : ControllerBase
         if (!canAccessStudy)
             return NotFound(new { error = "Job not found" });
 
-        if (job.Status == "Completed" || job.Status == "Failed")
+        if (!job.GetState().CanCancel)
             return BadRequest(new { error = "Cannot cancel completed or failed job", status = job.Status });
 
-        // Update job status to Failed
-        job.Status = "Failed";
-        job.ErrorMessage = "Cancelled by user";
-        job.FinishedAtUtc = DateTime.UtcNow;
+        // Take the command off the queue so a queued job never starts; a job that is
+        // already running finishes, but its result is discarded (see the job states).
+        if (!string.IsNullOrWhiteSpace(job.HangfireJobId))
+            _scheduler.Dequeue(job.HangfireJobId);
+
+        job.Cancel();
 
         _context.AIAnalysisJobs.Update(job);
         await _context.SaveChangesAsync(cancellationToken);
 
         _logger.LogInformation("Analysis job {JobId} cancelled by user", jobId);
 
-        return Ok(new { message = "Job cancelled", jobId, status = "Failed" });
+        return Ok(new { message = "Job cancelled", jobId, status = job.Status });
     }
 
     /// <summary>
@@ -320,7 +322,7 @@ public class AIAnalysisController : ControllerBase
         if (!canAccessStudy)
             return NotFound(new { error = "Job not found" });
 
-        if (job.Status != "Completed" && job.Status != "Failed")
+        if (!job.GetState().CanDelete)
             return BadRequest(new { error = "Cannot delete running or queued job", status = job.Status });
 
         _context.AIAnalysisJobs.Remove(job);

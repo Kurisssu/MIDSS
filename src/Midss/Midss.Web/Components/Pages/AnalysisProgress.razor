@@ -1,4 +1,5 @@
 @page "/analysis/{JobIdStr}"
+@using Midss.Core.Entities
 @attribute [Authorize]
 @inject MidssApiClient Api
 @inject NavigationManager Navigation
@@ -82,7 +83,7 @@
             </RadzenColumn>
         </RadzenRow>
 
-        @if (job.Status == "Completed" && job.PredictionClass.HasValue)
+        @if (job.Status == AnalysisJobStatus.Completed && job.PredictionClass.HasValue)
         {
             <RadzenCard>
                 <RadzenStack Gap="1rem">
@@ -104,7 +105,7 @@
             </RadzenAlert>
         }
 
-        @if (job.Status == "Queued" || job.Status == "Running")
+        @if (job.Status == AnalysisJobStatus.Queued || job.Status == AnalysisJobStatus.Running)
         {
             <RadzenRow AlignItems="AlignItems.Center" JustifyContent="JustifyContent.End">
                 <RadzenColumn Size="12" SizeMD="6" class="rz-text-align-end">
@@ -168,7 +169,7 @@
         {
             // Auto-refresh runs unconditionally for active jobs.
             // Finished jobs are skipped to avoid hammering the API for static data.
-            if (job?.Status != "Queued" && job?.Status != "Running")
+            if (job?.Status != AnalysisJobStatus.Queued && job?.Status != AnalysisJobStatus.Running)
                 return;
 
             _ = InvokeAsync(RefreshStatus);
@@ -196,28 +197,28 @@
 
     private static BadgeStyle GetStatusBadgeStyle(string status) => status switch
     {
-        "Queued" => BadgeStyle.Warning,
-        "Running" => BadgeStyle.Info,
-        "Completed" => BadgeStyle.Success,
-        "Failed" => BadgeStyle.Danger,
+        AnalysisJobStatus.Queued => BadgeStyle.Warning,
+        AnalysisJobStatus.Running => BadgeStyle.Info,
+        AnalysisJobStatus.Completed => BadgeStyle.Success,
+        AnalysisJobStatus.Failed => BadgeStyle.Danger,
         _ => BadgeStyle.Light
     };
 
     private string GetStatusMessage(string status) => status switch
     {
-        "Queued" => L["Progress.StatusQueued"],
-        "Running" => L["Progress.StatusRunning"],
-        "Completed" => L["Progress.StatusCompleted"],
-        "Failed" => L["Progress.StatusFailed"],
+        AnalysisJobStatus.Queued => L["Progress.StatusQueued"],
+        AnalysisJobStatus.Running => L["Progress.StatusRunning"],
+        AnalysisJobStatus.Completed => L["Progress.StatusCompleted"],
+        AnalysisJobStatus.Failed => L["Progress.StatusFailed"],
         _ => $"Status: {status}"
     };
 
     private static double GetProgressValue(string status) => status switch
     {
-        "Queued" => 20,
-        "Running" => 60,
-        "Completed" => 100,
-        "Failed" => 100,
+        AnalysisJobStatus.Queued => 20,
+        AnalysisJobStatus.Running => 60,
+        AnalysisJobStatus.Completed => 100,
+        AnalysisJobStatus.Failed => 100,
         _ => 0
     };
 

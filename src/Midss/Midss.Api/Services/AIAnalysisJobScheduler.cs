@@ -40,15 +40,23 @@ namespace Midss.Api.Services
                 analysisJobId, hangfireJobId);
 
             // Update job record with Hangfire reference and status
-            job.HangfireJobId = hangfireJobId;
-            job.Status = "Queued";
-            job.ErrorMessage = null;
-            job.StartedAtUtc = null;
-            job.FinishedAtUtc = null;
+            job.Enqueue(hangfireJobId);
 
             await _db.SaveChangesAsync(ct);
 
             return hangfireJobId;
+        }
+
+        /// <summary>
+        /// Removes a queued job from Hangfire so it never starts. A job already being
+        /// processed keeps running; its result is discarded by the job state check.
+        /// </summary>
+        public bool Dequeue(string queueJobId)
+        {
+            var removed = _jobs.Delete(queueJobId);
+            _logger.LogInformation(
+                "Removed Hangfire job {HangfireJobId} from the queue: {Removed}", queueJobId, removed);
+            return removed;
         }
     }
 }

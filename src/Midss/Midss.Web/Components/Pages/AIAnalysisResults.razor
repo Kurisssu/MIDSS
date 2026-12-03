@@ -1,4 +1,5 @@
 @page "/analysis/{JobIdStr}/results"
+@using Midss.Core.Entities
 @attribute [Authorize]
 @inject MidssApiClient Api
 @inject NavigationManager Navigation
@@ -33,7 +34,7 @@
             </RadzenColumn>
         </RadzenRow>
 
-        @if (job.Status != "Completed")
+        @if (job.Status != AnalysisJobStatus.Completed)
         {
             <RadzenAlert AlertStyle="AlertStyle.Info" Shade="Shade.Light" AllowClose="false">
                 @L["Results.NotFinishedYet"] @job.Status
@@ -180,7 +181,7 @@
         try
         {
             job = await Api.GetAnalysisJobAsync(JobId);
-            if (job?.Status == "Completed" && job.PredictionClass.HasValue)
+            if (job?.Status == AnalysisJobStatus.Completed && job.PredictionClass.HasValue)
                 analysisResult = await Api.GetAnalysisResultsAsync(JobId);
         }
         catch (Exception ex)
@@ -208,10 +209,10 @@
 
     private static BadgeStyle GetStatusBadgeStyle(string status) => status switch
     {
-        "Queued" => BadgeStyle.Warning,
-        "Running" => BadgeStyle.Info,
-        "Completed" => BadgeStyle.Success,
-        "Failed" => BadgeStyle.Danger,
+        AnalysisJobStatus.Queued => BadgeStyle.Warning,
+        AnalysisJobStatus.Running => BadgeStyle.Info,
+        AnalysisJobStatus.Completed => BadgeStyle.Success,
+        AnalysisJobStatus.Failed => BadgeStyle.Danger,
         _ => BadgeStyle.Light
     };
 

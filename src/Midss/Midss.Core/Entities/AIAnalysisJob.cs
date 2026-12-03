@@ -26,9 +26,10 @@ public class AIAnalysisJob
     public string? HangfireJobId { get; set; }
     
     /// <summary>
-    /// Job status: Queued, Running, Completed, Failed
+    /// Job status: Queued, Running, Completed, Failed (see <see cref="AnalysisJobStatus"/>).
+    /// Change it through the lifecycle methods below, not directly.
     /// </summary>
-    public string Status { get; set; } = "Queued";
+    public string Status { get; set; } = AnalysisJobStatus.Queued;
     
     /// <summary>
     /// User ID who triggered the analysis
@@ -83,4 +84,18 @@ public class AIAnalysisJob
     /// Error message if job failed
     /// </summary>
     public string? ErrorMessage { get; set; }
+
+    // ──── Lifecycle (State pattern: the current state decides what is allowed) ────
+
+    public AnalysisJobState GetState() => AnalysisJobState.Of(this);
+
+    public void Enqueue(string queueJobId) => GetState().Enqueue(this, queueJobId);
+
+    public void Start() => GetState().Start(this);
+
+    public void Complete(AnalysisJobResult result) => GetState().Complete(this, result);
+
+    public void Fail(string error) => GetState().Fail(this, error);
+
+    public void Cancel() => GetState().Cancel(this);
 }

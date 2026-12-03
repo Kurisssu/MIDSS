@@ -71,13 +71,19 @@ public class AIInferenceService : IAIInferenceService
                 throw new InvalidOperationException($"Analysis job not found: {analysisJobId}");
             }
 
+            // A cancelled (or already completed) job must not run.
+            var state = job.GetState();
+            if (!state.CanStart)
+            {
+                _logger.LogInformation("Skipping AI analysis job {JobId}: it is {State}.", analysisJobId, state.Name);
+                return;
+            }
+
             _logger.LogInformation(
                 "Executing AI analysis job {JobId} for study {StudyId} with model {ModelId}",
                 analysisJobId, job.StudyId, job.ModelId);
 
-            // Update status to Running
-            job.Status = "Running";
-            job.StartedAtUtc = DateTime.UtcNow;
+            job.Start();
             await _context.SaveChangesAsync(cancellationToken);
 
             var sw = Stopwatch.StartNew();
@@ -111,14 +117,21 @@ public class AIInferenceService : IAIInferenceService
 
             sw.Stop();
 
-            // Update job with results
-            job.Status = "Completed";
-            job.PredictionClass = predictionClass;
-            job.Confidence = confidence;
-            job.Probabilities = JsonSerializer.Serialize(probabilities);
-            job.ProcessingTimeMs = (int)sw.ElapsedMilliseconds;
-            job.FinishedAtUtc = DateTime.UtcNow;
-            job.ErrorMessage = null;
+            // The job may have been cancelled while it was running: never overwrite that.
+            await _context.Entry(job).ReloadAsync(cancellationToken);
+            if (!job.GetState().CanComplete)
+            {
+                _logger.LogInformation(
+                    "Discarding result of AI analysis job {JobId}: it became {State} while running.",
+                    analysisJobId, job.GetState().Name);
+                return;
+            }
+
+            job.Complete(new AnalysisJobResult(
+                predictionClass,
+                confidence,
+                JsonSerializer.Serialize(probabilities),
+                (int)sw.ElapsedMilliseconds));
 
             _logger.LogInformation(
                 "AI analysis completed for job {JobId}. Prediction class: {ClassIndex} ({Confidence:P2}), Frames used: {FramesUsed}, Time: {Time}ms. Available classes: {ClassNames}",
@@ -130,15 +143,17 @@ public class AIInferenceService : IAIInferenceService
         {
             _logger.LogError(ex, "Error executing AI analysis job {JobId}", analysisJobId);
 
-            // Update job with error status
+            // Update job with error status (unless it was cancelled meanwhile)
             var job = await _context.AIAnalysisJobs.FirstOrDefaultAsync(
                 j => j.Id == analysisJobId, cancellationToken);
             if (job != null)
             {
-                job.Status = "Failed";
-                job.ErrorMessage = ex.Message;
-                job.FinishedAtUtc = DateTime.UtcNow;
-                await _context.SaveChangesAsync(cancellationToken);
+                await _context.Entry(job).ReloadAsync(cancellationToken);
+                if (job.GetState().CanFail)
+                {
+                    job.Fail(ex.Message);
+                    await _context.SaveChangesAsync(cancellationToken);
+                }
             }
 
             throw;

@@ -1,4 +1,5 @@
 @page "/studies/{OrthancStudyId}"
+@using Midss.Core.Entities
 @attribute [Authorize]
 @inject MidssApiClient Api
 @inject NavigationManager Navigation
@@ -352,7 +353,7 @@ else
 
     private void OpenStudyAnalysis(AIAnalysisJobListItemDto analysisJob)
     {
-        var path = analysisJob.Status == "Completed"
+        var path = analysisJob.Status == AnalysisJobStatus.Completed
             ? $"/analysis/{analysisJob.Id}/results"
             : $"/analysis/{analysisJob.Id}";
         Navigation.NavigateTo(path);
@@ -360,10 +361,10 @@ else
 
     private static BadgeStyle GetStatusBadgeStyle(string status) => status switch
     {
-        "Queued" => BadgeStyle.Warning,
-        "Running" => BadgeStyle.Info,
-        "Completed" => BadgeStyle.Success,
-        "Failed" => BadgeStyle.Danger,
+        AnalysisJobStatus.Queued => BadgeStyle.Warning,
+        AnalysisJobStatus.Running => BadgeStyle.Info,
+        AnalysisJobStatus.Completed => BadgeStyle.Success,
+        AnalysisJobStatus.Failed => BadgeStyle.Danger,
         _ => BadgeStyle.Light
     };
 
