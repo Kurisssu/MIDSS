@@ -14,7 +14,6 @@ COPY fl-server/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY fl_common ./fl_common
-COPY fl-server/server.py ./server.py
 COPY fl-server/control_api.py ./control_api.py
 
 EXPOSE 8080

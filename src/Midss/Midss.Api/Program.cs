@@ -263,15 +263,6 @@ builder.Services.AddScoped<IFLOrchestrationService, FLOrchestrationService>();
 // Each institution has its own Orthanc instance, factory creates clients per institution
 builder.Services.AddScoped<IOrthancClientFactory, OrthancClientFactory>();
 
-// Legacy: Single OrthancClient (kept for backward compatibility, uses OrthancOptions.BaseUrl)
-// TODO: Remove this after migrating all consumers to use IOrthancClientFactory
-builder.Services.AddHttpClient<IOrthancClient, OrthancClient>((sp, client) =>
-{
-    var opt = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<OrthancOptions>>().Value;
-    client.BaseAddress = new Uri(opt.BaseUrl.TrimEnd('/') + "/");
-    client.Timeout = TimeSpan.FromSeconds(300); // 5 minutes for large archives
-});
-
 // Local cache (PostgreSQL) for Orthanc studies
 builder.Services.AddScoped<IStudyCacheService, StudyCacheService>();
 

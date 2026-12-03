@@ -321,21 +321,6 @@ public sealed class MidssApiClient
         return await resp.Content.ReadFromJsonAsync<FLPublishedModelDto>(JsonOpts);
     }
 
-    public async Task<List<ModelDefinitionDto>> GetModelRegistryAsync(bool activeOnly = false, string? task = null, string? modality = null)
-    {
-        AttachToken();
-
-        var query = new List<string>();
-        if (activeOnly) query.Add("activeOnly=true");
-        if (!string.IsNullOrWhiteSpace(task)) query.Add($"task={Uri.EscapeDataString(task)}");
-        if (!string.IsNullOrWhiteSpace(modality)) query.Add($"modality={Uri.EscapeDataString(modality)}");
-        var queryString = query.Count > 0 ? "?" + string.Join("&", query) : string.Empty;
-
-        var resp = await _http.GetAsync($"api/models{queryString}");
-        if (!resp.IsSuccessStatusCode) return [];
-        return await resp.Content.ReadFromJsonAsync<List<ModelDefinitionDto>>(JsonOpts) ?? [];
-    }
-
     // All DTOs now live in Midss.Core.Contracts.* — see usings at top of file.
 
     // ── AI Models ─────────────────────────────────────────
@@ -374,24 +359,6 @@ public sealed class MidssApiClient
             return null;
         var body = await resp.Content.ReadAsStringAsync();
         return string.IsNullOrWhiteSpace(body) ? $"HTTP {(int)resp.StatusCode}" : body;
-    }
-
-    public async Task<List<AIModelDto>> GetActiveModelsAsync()
-    {
-        AttachToken();
-        var resp = await _http.GetAsync("api/ai/models");
-        resp.EnsureSuccessStatusCode();
-        var allModels = await resp.Content.ReadFromJsonAsync<List<AIModelDto>>(JsonOpts) ?? new();
-        return allModels.Where(m => m.IsActive).ToList();
-    }
-
-    public async Task<AIAnalysisResultDto?> RunAIAnalysisAsync(Guid studyId, Guid? modelId = null)
-    {
-        AttachToken();
-        var request = new AnalyzeStudyRequest(studyId, modelId);
-        var resp = await _http.PostAsJsonAsync("api/ai/analyze", request);
-        if (!resp.IsSuccessStatusCode) return null;
-        return await resp.Content.ReadFromJsonAsync<AIAnalysisResultDto>(JsonOpts);
     }
 
     /// <summary>
@@ -483,17 +450,6 @@ public sealed class MidssApiClient
         AttachToken();
         var resp = await _http.DeleteAsync($"api/ai/jobs/{jobId}");
         return resp.IsSuccessStatusCode;
-    }
-
-    /// <summary>
-    /// Get analysis history for a study.
-    /// </summary>
-    public async Task<List<AIAnalysisResultDto>?> GetAnalysisHistoryAsync(Guid studyId)
-    {
-        AttachToken();
-        var resp = await _http.GetAsync($"api/ai/studies/{studyId}/history");
-        if (!resp.IsSuccessStatusCode) return null;
-        return await resp.Content.ReadFromJsonAsync<List<AIAnalysisResultDto>>(JsonOpts);
     }
 
     // AnalyzeStudyRequest, AIAnalysisResultDto, ClassProbability, StartAnalysisResponseDto,

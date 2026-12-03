@@ -9,18 +9,6 @@ namespace Midss.Core.Services;
 public interface IAIInferenceService
 {
     /// <summary>
-    /// Run AI inference on a DICOM study
-    /// </summary>
-    /// <param name="studyId">Study to analyze</param>
-    /// <param name="modelId">Model to use (required - doctor must select from filtered list via GetModelsForStudy)</param>
-    /// <param name="cancellationToken">Cancellation token</param>
-    /// <returns>Analysis result</returns>
-    Task<AIAnalysisJob> AnalyzeStudyAsync(
-        Guid studyId,
-        Guid? modelId = null,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Get analysis history for a study
     /// </summary>
     Task<List<AIAnalysisJob>> GetStudyAnalysisHistoryAsync(Guid studyId);

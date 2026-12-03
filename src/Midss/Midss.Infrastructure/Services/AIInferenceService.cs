@@ -9,8 +9,6 @@ using Midss.Core.Services;
 using Midss.Infrastructure.Data;
 using System.Diagnostics;
 using System.Text.Json;
-using System.Security.Claims;
-using Microsoft.AspNetCore.Http;
 using FellowOakDicom;
 using System.IO.Compression;
 using FellowOakDicom.Imaging;
@@ -28,7 +26,6 @@ public class AIInferenceService : IAIInferenceService
     private readonly IInferenceEngine _inferenceEngine;
     private readonly IModelStorageService _modelStorage;
     private readonly IOrthancClientFactory _orthancFactory;
-    private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly ILogger<AIInferenceService> _logger;
 
     public AIInferenceService(
@@ -36,102 +33,13 @@ public class AIInferenceService : IAIInferenceService
         IInferenceEngine inferenceEngine,
         IModelStorageService modelStorage,
         IOrthancClientFactory orthancFactory,
-        IHttpContextAccessor httpContextAccessor,
         ILogger<AIInferenceService> logger)
     {
         _context = context;
         _inferenceEngine = inferenceEngine;
         _modelStorage = modelStorage;
         _orthancFactory = orthancFactory;
-        _httpContextAccessor = httpContextAccessor;
         _logger = logger;
-    }
-
-    public async Task<AIAnalysisJob> AnalyzeStudyAsync(
-        Guid studyId,
-        Guid? modelId = null,
-        CancellationToken cancellationToken = default)
-    {
-        // Doctor must explicitly select model
-        // No auto-selection fallback allowed (violates doctor-driven design)
-        if (!modelId.HasValue)
-            throw new InvalidOperationException(
-                "Model selection is required.");
-
-        var sw = Stopwatch.StartNew();
-
-        // Get current user ID from claims
-        var userIdClaim = _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.NameIdentifier);
-        if (userIdClaim == null || !Guid.TryParse(userIdClaim.Value, out var userId))
-            throw new InvalidOperationException("User not authenticated");
-
-        // Get user name for audit trail
-        var userNameClaim = _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.Name);
-        var userName = userNameClaim?.Value ?? "Unknown";
-
-        // Get study metadata
-        var study = await _context.ImagingStudies
-            .IgnoreQueryFilters() // Allow SuperAdmin to access any study
-            .FirstOrDefaultAsync(s => s.Id == studyId, cancellationToken);
-
-        if (study == null)
-            throw new InvalidOperationException("Study not found");
-
-        if (!study.InstitutionId.HasValue)
-            throw new InvalidOperationException("Study has no institution");
-
-        _logger.LogInformation(
-            "Starting AI analysis for study {StudyId} from institution {InstitutionId}",
-            studyId, study.InstitutionId);
-
-        // Get AI model (modelId is guaranteed non-null by check above)
-        var model = await _context.AIModels.FindAsync(modelId.Value)
-            ?? throw new InvalidOperationException("Model not found");
-
-        _logger.LogInformation("Using model: {ModelName} (v{Version})", model.Name, model.Version);
-
-        // Use database metadata for logging
-        // Get class names from model for audit trail
-        var classNamesJson = model.ClassNames ?? "[]";
-        var classNames = JsonSerializer.Deserialize<string[]>(classNamesJson) ?? Array.Empty<string>();
-        var predictionClassName = classNames.Length > 0 ? string.Join(", ", classNames) : "Unknown";
-
-
-        var modelBytes = await DownloadModelBytesAsync(model.StorageFileName, cancellationToken);
-        var (predictionClass, confidence, probabilities, framesUsed) = await RunStudyInferenceAsync(
-            study.InstitutionId.Value,
-            study.OrthancStudyId,
-            model,
-            modelBytes,
-            cancellationToken);
-
-        sw.Stop();
-
-        // Save result to database
-        var result = new AIAnalysisJob
-        {
-            Id = Guid.NewGuid(),
-            StudyId = studyId,
-            ModelId = model.Id,
-            PredictionClass = predictionClass,
-            Confidence = confidence,
-            Probabilities = JsonSerializer.Serialize(probabilities),
-            ProcessingTimeMs = (int)sw.ElapsedMilliseconds,
-            PerformedByUserId = userId,
-            PerformedByUserName = userName,
-            CreatedAtUtc = DateTime.UtcNow,
-            FinishedAtUtc = DateTime.UtcNow,
-            Status = "Completed"
-        };
-
-        _context.AIAnalysisJobs.Add(result);
-        await _context.SaveChangesAsync(cancellationToken);
-
-        _logger.LogInformation(
-            "AI analysis completed for study {StudyId}. Prediction class: {ClassIndex} ({Confidence:P2}), Frames used: {FramesUsed}, Time: {Time}ms. Available classes: {ClassNames}",
-            studyId, predictionClass, confidence, framesUsed, sw.ElapsedMilliseconds, predictionClassName);
-
-        return result;
     }
 
     public async Task<List<AIAnalysisJob>> GetStudyAnalysisHistoryAsync(Guid studyId)
@@ -256,16 +164,6 @@ public class AIInferenceService : IAIInferenceService
             institutionId,
             orthancStudyId,
             cancellationToken);
-
-        /*// DEBUG: Save extracted frames to disk for visual inspection
-        var debugDir = Path.Combine(Path.GetTempPath(), "midss-debug-frames");
-        Directory.CreateDirectory(debugDir);
-        for (int i = 0; i < selectedFrames.Count; i++)
-        {
-            var path = Path.Combine(debugDir, $"frame_{Guid.NewGuid():N}_{i}.png");
-            await File.WriteAllBytesAsync(path, selectedFrames[i], cancellationToken);
-            _logger.LogWarning("DEBUG frame saved: {Path}", path);
-        }*/
 
         var outputs = new List<InferenceOutput>(selectedFrames.Count);
         foreach (var frameBytes in selectedFrames)

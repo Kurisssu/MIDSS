@@ -75,11 +75,10 @@ public sealed class MidssAuthStateProvider : AuthenticationStateProvider, IDispo
             var accessCookie = ctx.Request.Cookies["midss_auth"];
             var refreshCookie = ctx.Request.Cookies["midss_refresh"];
 
-            // Refresh-only restore: even if the access JWT is missing/expired, the
-            // refresh cookie alone is enough — AuthTokenHandler will mint a fresh
-            // access token on the first API call. Note: refresh cookie is scoped to
-            // /auth/cookie, so it only shows up here on circuit start through that path
-            // — for the broader page tree, the JWT (if present) is used to seed claims.
+            // Keep the refresh token for the preemptive refresh scheduled below. Note:
+            // the refresh cookie is scoped to /auth/cookie, so it only shows up here on
+            // circuit start through that path — for the broader page tree, the JWT
+            // (if present) is used to seed claims.
             if (!string.IsNullOrWhiteSpace(refreshCookie))
                 _store.RefreshToken = refreshCookie;
 
@@ -92,9 +91,9 @@ public sealed class MidssAuthStateProvider : AuthenticationStateProvider, IDispo
 
             var jwt = handler.ReadJwtToken(accessCookie);
 
-            // Don't bail out on expiry: AuthTokenHandler will refresh on the first 401.
-            // We still seed claims so AuthorizeView can render correctly during the
-            // initial render pass; expired JWTs still carry valid claims metadata.
+            // Don't bail out on expiry: the preemptive refresh scheduled below swaps an
+            // expired token out. We still seed claims so AuthorizeView can render correctly
+            // during the initial render pass; expired JWTs still carry valid claims metadata.
 
             var email = jwt.Claims.FirstOrDefault(c =>
                 c.Type == ClaimTypes.Email ||

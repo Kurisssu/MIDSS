@@ -10,8 +10,8 @@ public sealed class AuthTokenStore
     public string? Token { get; set; }
 
     /// <summary>
-    /// Opaque long-lived refresh token (default 7 days). Used by <see cref="AuthTokenHandler"/>
-    /// to mint a new access token transparently when the current one expires.
+    /// Opaque long-lived refresh token (default 7 days). Used by <see cref="MidssAuthStateProvider"/>
+    /// to mint a new access token transparently before the current one expires.
     /// </summary>
     public string? RefreshToken { get; set; }
 
