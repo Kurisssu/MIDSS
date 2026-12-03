@@ -261,7 +261,11 @@ builder.Services.AddScoped<IModelStorageService>(sp => new CachingModelStoragePr
     sp.GetRequiredService<MinIOModelStorageService>(),
     sp.GetRequiredService<ModelArtifactCache>(),
     sp.GetRequiredService<ILogger<CachingModelStorageProxy>>()));
-builder.Services.AddScoped<IInferenceEngine, OnnxInferenceEngine>();
+// Inference engine: callers get the timing decorator around the ONNX Runtime adapter.
+builder.Services.AddScoped<OnnxInferenceEngine>();
+builder.Services.AddScoped<IInferenceEngine>(sp => new TimedInferenceEngine(
+    sp.GetRequiredService<OnnxInferenceEngine>(),
+    sp.GetRequiredService<ILogger<TimedInferenceEngine>>()));
 builder.Services.AddScoped<IAIInferenceService, AIInferenceService>();
 builder.Services.AddScoped<IAIModelSelectorService, AIModelSelectorService>();
 builder.Services.AddScoped<IFLOrchestrationService, FLOrchestrationService>();
