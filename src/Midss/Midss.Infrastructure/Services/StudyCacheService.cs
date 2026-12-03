@@ -4,6 +4,7 @@ using Midss.Core.Models;
 using Midss.Core.Services;
 using Midss.Infrastructure.Data;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Midss.Infrastructure.Services
 {
@@ -13,17 +14,20 @@ namespace Midss.Infrastructure.Services
         private readonly IOrthancClientFactory _orthancFactory;
         private readonly IServiceScopeFactory _scopeFactory;
         private readonly ITenantContext _tenantContext;
+        private readonly ILogger<StudyCacheService> _logger;
 
         public StudyCacheService(
             AppDbContext db,
             IOrthancClientFactory orthancFactory,
             IServiceScopeFactory scopeFactory,
-            ITenantContext tenantContext)
+            ITenantContext tenantContext,
+            ILogger<StudyCacheService> logger)
         {
             _db = db;
             _orthancFactory = orthancFactory;
             _scopeFactory = scopeFactory;
             _tenantContext = tenantContext;
+            _logger = logger;
         }
 
         public async Task<IReadOnlyList<StudySummary>> ListLocalAsync(CancellationToken ct)
@@ -235,12 +239,24 @@ namespace Midss.Infrastructure.Services
                     foreach (var id in remoteIds)
                     {
                         try { await SyncStudyCoreAsync(id, orthanc, institution.Id, ct); }
-                        catch { /* Skip individual study failures */ }
+                        catch (Exception ex)
+                        {
+                            // Skip individual study failures, but leave a trace of them.
+                            _logger.LogWarning(ex,
+                                "Skipping study {OrthancStudyId} of institution {InstitutionId}: sync failed.",
+                                id, institution.Id);
+                        }
                     }
 
                     total += remoteIds.Count;
                 }
-                catch { /* Skip institutions whose Orthanc is unreachable */ }
+                catch (Exception ex)
+                {
+                    // Skip institutions whose Orthanc is unreachable, but leave a trace of them.
+                    _logger.LogWarning(ex,
+                        "Skipping institution {InstitutionId} ({InstitutionName}): Orthanc sync failed.",
+                        institution.Id, institution.Name);
+                }
             }
 
             return total;
