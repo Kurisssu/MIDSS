@@ -20,6 +20,7 @@ using Midss.Infrastructure.Email;
 using Midss.Infrastructure.Identity;
 using Midss.Infrastructure.Orthanc;
 using Midss.Infrastructure.Services;
+using Midss.Infrastructure.Storage;
 using System.Text;
 using System.Threading.RateLimiting;
 using FellowOakDicom;
@@ -253,7 +254,13 @@ builder.Services.AddSingleton<Minio.IMinioClient>(sp =>
 });
 
 // AI Services
-builder.Services.AddScoped<Midss.Core.Services.IModelStorageService, Midss.Infrastructure.Storage.MinIOModelStorageService>();
+// Model storage: callers get the caching proxy; the proxy wraps the MinIO adapter.
+builder.Services.AddSingleton<ModelArtifactCache>();
+builder.Services.AddScoped<MinIOModelStorageService>();
+builder.Services.AddScoped<IModelStorageService>(sp => new CachingModelStorageProxy(
+    sp.GetRequiredService<MinIOModelStorageService>(),
+    sp.GetRequiredService<ModelArtifactCache>(),
+    sp.GetRequiredService<ILogger<CachingModelStorageProxy>>()));
 builder.Services.AddScoped<IInferenceEngine, OnnxInferenceEngine>();
 builder.Services.AddScoped<IAIInferenceService, AIInferenceService>();
 builder.Services.AddScoped<IAIModelSelectorService, AIModelSelectorService>();
