@@ -6,6 +6,7 @@ using Midss.Core.Contracts.AI;
 using Midss.Core.Entities;
 using Midss.Core.Services;
 using Midss.Infrastructure.Data;
+using Midss.Infrastructure.ModelRegistry;
 using Midss.Infrastructure.Services;
 using System.Security.Claims;
 using System.Text.Json;
@@ -541,71 +542,34 @@ public class AIAnalysisController : ControllerBase
 
         try
         {
-            // Validate uniqueness
-            var existingModel = await _context.AIModels
-                .FirstOrDefaultAsync(m => m.Task == request.Task && m.Version == request.Version);
-
-            if (existingModel != null)
-                return BadRequest(new { error = $"Model with task '{request.Task}' and version '{request.Version}' already exists" });
-
-            // Generate unique filename
-            var fileExtension = Path.GetExtension(request.ModelFile.FileName);
-            var sanitizedName = string.Join("_", request.Name.Split(Path.GetInvalidFileNameChars()));
-            var fileName = $"{sanitizedName}_v{request.Version}_{Guid.NewGuid():N}{fileExtension}";
-
-            // Upload to MinIO
-            _logger.LogInformation("Uploading model file {FileName} ({Size} bytes)", fileName, request.ModelFile.Length);
-            
+            // Template Method: duplicate check → artifact upload → model built and saved.
             using var stream = request.ModelFile.OpenReadStream();
-            var storageUrl = await _modelStorage.UploadModelAsync(
-                fileName,
+            var registration = new UploadedModelRegistration(_context, _modelStorage, _logger, new UploadedModelInput(
                 stream,
-                "application/octet-stream"
-            );
-
-            // Create database record
-            var model = new AIModel
-            {
-                Id = Guid.NewGuid(),
-                Name = request.Name,
-                Description = request.Description,
-                Task = request.Task,
-                Version = request.Version,
-                StorageFileName = fileName,
-                Accuracy = request.Accuracy,
-                IsActive = request.IsActive,
-                NumClasses = request.NumClasses,
-                InputShape = request.InputShape,
-                TrainingSource = request.TrainingSource,
-                
-                // Clinical metadata
-                TargetModality = request.TargetModality,
-                SupportedRegions = request.SupportedRegions,
-                DetectablePathologies = request.DetectablePathologies,
-                ClassNames = request.ClassNames,
-                ClassSeverities = request.ClassSeverities,
-                ClassRecommendations = request.ClassRecommendations,
-                
-                // Preprocessing configuration
-                PreprocessingMethod = request.PreprocessingMethod,
-                PreprocessingMean = request.PreprocessingMean,
-                PreprocessingStd = request.PreprocessingStd,
-                PreprocessingImageSize = request.PreprocessingImageSize,
-                
-                // ONNX specifications
-                OnnxInputSpec = request.OnnxInputSpec,
-                OnnxOutputSpec = request.OnnxOutputSpec,
-                
-                CreatedAt = DateTime.UtcNow
-            };
-
-            _context.AIModels.Add(model);
-            await _context.SaveChangesAsync();
-
-            _logger.LogInformation(
-                "AI model uploaded successfully: {ModelName} v{Version} (Task: {Task})",
-                model.Name, model.Version, model.Task
-            );
+                request.ModelFile.FileName,
+                request.ModelFile.Length,
+                request.Name,
+                request.Description,
+                request.Task,
+                request.Version,
+                request.Accuracy,
+                request.IsActive,
+                request.NumClasses,
+                request.InputShape,
+                request.TrainingSource,
+                request.TargetModality,
+                request.SupportedRegions,
+                request.DetectablePathologies,
+                request.ClassNames,
+                request.ClassSeverities,
+                request.ClassRecommendations,
+                request.PreprocessingMethod,
+                request.PreprocessingMean,
+                request.PreprocessingStd,
+                request.PreprocessingImageSize,
+                request.OnnxInputSpec,
+                request.OnnxOutputSpec));
+            var model = await registration.RegisterAsync(CancellationToken.None);
 
             return CreatedAtAction(
                 nameof(GetModels),
@@ -637,6 +601,10 @@ public class AIAnalysisController : ControllerBase
                     model.OnnxOutputSpec
                 )
             );
+        }
+        catch (DuplicateModelException ex)
+        {
+            return BadRequest(new { error = ex.Message });
         }
         catch (Exception ex)
         {

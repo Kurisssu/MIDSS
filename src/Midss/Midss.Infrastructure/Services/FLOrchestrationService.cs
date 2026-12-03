@@ -4,9 +4,9 @@ using Midss.Core.Entities;
 using Midss.Core.Options;
 using Midss.Core.Services;
 using Midss.Infrastructure.Data;
+using Midss.Infrastructure.ModelRegistry;
 using System.Net;
 using System.Net.Http.Json;
-using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -762,256 +762,20 @@ public sealed class FLOrchestrationService : IFLOrchestrationService
         if (string.IsNullOrWhiteSpace(session.ExternalSessionId))
             throw new InvalidOperationException($"Completed FL session {session.Id} has no external session id.");
 
-        if (IsExternalPlaceholderModelPath(session.OutputModelPath))
-        {
-            session.OutputModelPath = await EnsureModelArtifactUploadedAsync(
-                session,
-                session.ExternalSessionId!,
+        var registration = new FederatedModelRegistration(
+            _db,
+            _modelStorage,
+            _logger,
+            _httpClientFactory,
+            _options,
+            session,
+            new FederatedModelArtifactInfo(
                 externalState.OutputModelSha256,
                 externalState.OutputModelSizeBytes,
-                cancellationToken);
-        }
-
-        var outputNumClasses = externalState.OutputModelNumClasses.GetValueOrDefault(_options.OutputNumClasses);
-        var outputImageSize = externalState.OutputModelImageSize.GetValueOrDefault(_options.OutputImageSize);
-        var inputSpecJson = BuildOnnxInputSpecJson(outputImageSize);
-        var outputSpecJson = BuildOnnxOutputSpecJson(outputNumClasses);
-
-        var sessionTask = Truncate(session.ModelKey.Trim(), 100);
-        var sessionVersion = $"fl_{session.Id:N}";
-        var existing = await _db.AIModels
-            .FirstOrDefaultAsync(m => m.Task == sessionTask && m.Version == sessionVersion, cancellationToken);
-
-        var latestRoundAccuracy = session.Rounds
-            .OrderByDescending(r => r.RoundNumber)
-            .Select(r => r.AggregatedAccuracy)
-            .FirstOrDefault();
-
-        if (existing is not null)
-        {
-            existing.StorageFileName = Truncate(session.OutputModelPath!, 500);
-            existing.Accuracy = latestRoundAccuracy ?? existing.Accuracy;
-            existing.TrainingSource = "federated_learning";
-            existing.TargetModality ??= await ResolveDefaultModalityForTaskAsync(sessionTask, cancellationToken);
-            existing.NumClasses ??= outputNumClasses;
-            existing.NumOutputClasses ??= outputNumClasses;
-            existing.PreprocessingImageSize ??= outputImageSize;
-            existing.PreprocessingMean ??= _options.OutputPreprocessingMean;
-            existing.PreprocessingStd ??= _options.OutputPreprocessingStd;
-            existing.OnnxInputSpec ??= inputSpecJson;
-            existing.OnnxOutputSpec ??= outputSpecJson;
-            return;
-        }
-
-        var defaultModality = await ResolveDefaultModalityForTaskAsync(sessionTask, cancellationToken);
-        var modelName = Truncate($"{sessionTask} FL {session.CreatedAtUtc:yyyyMMdd_HHmm}", 256);
-
-        var model = new AIModel
-        {
-            Id = Guid.NewGuid(),
-            Name = modelName,
-            Description = $"Federated model generated from FL session {session.Id}.",
-            Task = sessionTask,
-            Version = sessionVersion,
-            StorageFileName = Truncate(session.OutputModelPath!, 500),
-            Accuracy = latestRoundAccuracy,
-            IsActive = false,
-            TrainingSource = "federated_learning",
-            TargetModality = defaultModality,
-            NumClasses = outputNumClasses,
-            NumOutputClasses = outputNumClasses,
-            PreprocessingMethod = "imagenet_norm",
-            PreprocessingImageSize = outputImageSize,
-            PreprocessingMean = _options.OutputPreprocessingMean,
-            PreprocessingStd = _options.OutputPreprocessingStd,
-            OnnxInputSpec = inputSpecJson,
-            OnnxOutputSpec = outputSpecJson,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        _db.AIModels.Add(model);
-        _logger.LogInformation(
-            "Published FL output to model registry: ModelId={ModelId}, SessionId={SessionId}, Task={Task}, Version={Version}",
-            model.Id,
-            session.Id,
-            model.Task,
-            model.Version);
+                externalState.OutputModelNumClasses,
+                externalState.OutputModelImageSize));
+        await registration.RegisterAsync(cancellationToken);
     }
-
-    private async Task<string> EnsureModelArtifactUploadedAsync(
-        FLSession session,
-        string externalSessionId,
-        string? expectedSha256,
-        long? expectedSizeBytes,
-        CancellationToken cancellationToken)
-    {
-        var storageFileName = $"fl/{session.Id:N}/global.onnx";
-        var expectedHash = NormalizeSha256(expectedSha256);
-        if (!await _modelStorage.ModelExistsAsync(storageFileName, cancellationToken))
-        {
-            var artifact = await DownloadExternalModelArtifactAsync(externalSessionId, cancellationToken);
-            ValidateArtifactMetadata(artifact.Bytes, artifact.Sha256, artifact.SizeBytes, expectedHash, expectedSizeBytes, session.Id);
-            await using var stream = new MemoryStream(artifact.Bytes, writable: false);
-            await _modelStorage.UploadModelAsync(storageFileName, stream, "application/octet-stream", cancellationToken);
-
-            var existsAfterUpload = await _modelStorage.ModelExistsAsync(storageFileName, cancellationToken);
-            if (!existsAfterUpload)
-            {
-                throw new InvalidOperationException(
-                    $"FL model artifact upload failed for session {session.Id}. Object {storageFileName} not found after upload.");
-            }
-        }
-        else if (expectedHash is not null || expectedSizeBytes.HasValue)
-        {
-            await using var existingStream = await _modelStorage.DownloadModelAsync(storageFileName, cancellationToken);
-            if (expectedSizeBytes.HasValue && existingStream.CanSeek && existingStream.Length != expectedSizeBytes.Value)
-            {
-                throw new InvalidOperationException(
-                    $"Stored FL model artifact size mismatch for session {session.Id}. " +
-                    $"Expected {expectedSizeBytes.Value}, got {existingStream.Length}.");
-            }
-            var actualHash = await ComputeSha256HexAsync(existingStream, cancellationToken);
-            if (expectedHash is not null && !string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException(
-                    $"Stored FL model artifact hash mismatch for session {session.Id}. " +
-                    $"Expected {expectedHash}, got {actualHash}.");
-            }
-        }
-
-        return storageFileName;
-    }
-
-    private async Task<ExternalArtifactPayload> DownloadExternalModelArtifactAsync(
-        string externalSessionId,
-        CancellationToken cancellationToken)
-    {
-        var client = CreateControlPlaneClient();
-        var response = await client.GetAsync($"sessions/{externalSessionId}/artifact", cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new InvalidOperationException(
-                $"FL artifact download failed: {(int)response.StatusCode} {response.ReasonPhrase}. {body}");
-        }
-
-        var artifactBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-        var headerSha = response.Headers.TryGetValues("X-Artifact-Sha256", out var shaValues)
-            ? shaValues.FirstOrDefault()
-            : null;
-        var headerSize = response.Headers.TryGetValues("X-Artifact-Size", out var sizeValues)
-            && long.TryParse(sizeValues.FirstOrDefault(), out var parsedSize)
-            ? parsedSize
-            : (long?)null;
-
-        return new ExternalArtifactPayload(artifactBytes, headerSha, headerSize);
-    }
-
-    private static void ValidateArtifactMetadata(
-        byte[] bytes,
-        string? artifactShaHeader,
-        long? artifactSizeHeader,
-        string? expectedSha,
-        long? expectedSize,
-        Guid sessionId)
-    {
-        if (expectedSize.HasValue && expectedSize.Value != bytes.LongLength)
-        {
-            throw new InvalidOperationException(
-                $"FL artifact size mismatch for session {sessionId}. Expected {expectedSize.Value}, got {bytes.LongLength}.");
-        }
-        if (artifactSizeHeader.HasValue && artifactSizeHeader.Value != bytes.LongLength)
-        {
-            throw new InvalidOperationException(
-                $"FL artifact header size mismatch for session {sessionId}. Header {artifactSizeHeader.Value}, bytes {bytes.LongLength}.");
-        }
-
-        var computedSha = ComputeSha256Hex(bytes);
-        var normalizedHeaderSha = NormalizeSha256(artifactShaHeader);
-        if (normalizedHeaderSha is not null && !string.Equals(computedSha, normalizedHeaderSha, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                $"FL artifact SHA mismatch for session {sessionId}. Header {normalizedHeaderSha}, computed {computedSha}.");
-        }
-        if (expectedSha is not null && !string.Equals(computedSha, expectedSha, StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException(
-                $"FL artifact expected SHA mismatch for session {sessionId}. Expected {expectedSha}, computed {computedSha}.");
-        }
-    }
-
-    private static string ComputeSha256Hex(byte[] bytes)
-    {
-        var hash = SHA256.HashData(bytes);
-        return Convert.ToHexString(hash).ToLowerInvariant();
-    }
-
-    private static async Task<string> ComputeSha256HexAsync(Stream stream, CancellationToken cancellationToken)
-    {
-        if (stream.CanSeek)
-            stream.Position = 0;
-        var hash = await SHA256.HashDataAsync(stream, cancellationToken);
-        return Convert.ToHexString(hash).ToLowerInvariant();
-    }
-
-    private static string? NormalizeSha256(string? sha)
-    {
-        if (string.IsNullOrWhiteSpace(sha))
-            return null;
-        var normalized = sha.Trim().ToLowerInvariant();
-        return normalized.Length == 64 ? normalized : null;
-    }
-
-    private static bool IsExternalPlaceholderModelPath(string? outputModelPath) =>
-        !string.IsNullOrWhiteSpace(outputModelPath) &&
-        outputModelPath.StartsWith("fl-models/", StringComparison.OrdinalIgnoreCase);
-
-    private static string BuildOnnxInputSpecJson(int outputImageSize)
-    {
-        var size = Math.Max(1, outputImageSize);
-        return JsonSerializer.Serialize(new[]
-        {
-            new
-            {
-                name = "input",
-                shape = new[] { 1, 3, size, size },
-                dtype = "float32"
-            }
-        });
-    }
-
-    private static string BuildOnnxOutputSpecJson(int outputNumClasses)
-    {
-        var classes = Math.Max(2, outputNumClasses);
-        return JsonSerializer.Serialize(new[]
-        {
-            new
-            {
-                name = "logits",
-                shape = new[] { 1, classes },
-                dtype = "float32"
-            }
-        });
-    }
-
-    private async Task<string?> ResolveDefaultModalityForTaskAsync(string task, CancellationToken cancellationToken)
-    {
-        return await _db.AIModels
-            .AsNoTracking()
-            .Where(m => m.Task == task && !string.IsNullOrWhiteSpace(m.TargetModality))
-            .OrderByDescending(m => m.IsActive)
-            .ThenByDescending(m => m.CreatedAt)
-            .Select(m => m.TargetModality)
-            .FirstOrDefaultAsync(cancellationToken);
-    }
-
-    private static string Truncate(string value, int maxLength) =>
-        value.Length <= maxLength ? value : value[..maxLength];
-
-    private sealed record ExternalArtifactPayload(
-        byte[] Bytes,
-        string? Sha256,
-        long? SizeBytes);
 
     private sealed record StartExternalSessionRequest(
         [property: JsonPropertyName("session_id")] string SessionId,
