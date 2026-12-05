@@ -35,6 +35,18 @@ public sealed class OnnxTensorSpecHandlerTests
     }
 
     [Fact]
+    public void ParseSpecFromJson_LowerCaseKeys_ReadsNameAndShape()
+    {
+        // The documented format, and the one federated models are registered with.
+        var specs = OnnxTensorSpecHandler.ParseSpecFromJson("""[{"name":"input","shape":[1,3,64,64],"dtype":"float32"}]""");
+
+        var spec = Assert.Single(specs);
+        Assert.Equal("input", spec.Name);
+        Assert.Equal([1L, 3L, 64L, 64L], spec.Shape);
+        OnnxTensorSpecHandler.ValidateInputShape(new DenseTensor<float>([1, 3, 64, 64]), spec, "model");
+    }
+
+    [Fact]
     public void ValidateInputShape_DynamicDimension_IsAccepted()
     {
         var tensor = new DenseTensor<float>([2, 3, 4, 4]);

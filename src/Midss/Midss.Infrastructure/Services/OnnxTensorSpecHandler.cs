@@ -23,6 +23,11 @@ public class OnnxTensorSpecHandler
         public string DataType { get; set; } = "float32";
     }
 
+    // Specs arrive both as "name"/"shape" (the documented format, written by federated model
+    // registration) and as "Name"/"Shape" (uploads); case-sensitive matching would silently
+    // turn the former into an empty spec and fail inference with a rank mismatch.
+    private static readonly JsonSerializerOptions SpecJsonOptions = new() { PropertyNameCaseInsensitive = true };
+
     /// <summary>
     /// Parse ONNX input/output specifications from JSON metadata
     /// </summary>
@@ -35,7 +40,7 @@ public class OnnxTensorSpecHandler
 
         try
         {
-            return JsonSerializer.Deserialize<List<TensorSpec>>(specJson) ?? new List<TensorSpec>();
+            return JsonSerializer.Deserialize<List<TensorSpec>>(specJson, SpecJsonOptions) ?? new List<TensorSpec>();
         }
         catch
         {

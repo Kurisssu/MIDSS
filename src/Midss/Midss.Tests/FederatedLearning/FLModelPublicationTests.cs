@@ -55,6 +55,10 @@ public sealed class FLModelPublicationTests
         Assert.Equal(Std, model.PreprocessingStd);
         Assert.Equal("""[{"name":"input","shape":[1,3,64,64],"dtype":"float32"}]""", model.OnnxInputSpec);
         Assert.Equal("""[{"name":"logits","shape":[1,5],"dtype":"float32"}]""", model.OnnxOutputSpec);
+
+        // The inference engine must be able to read what was registered.
+        Assert.Equal([1L, 3L, 64L, 64L], Assert.Single(OnnxTensorSpecHandler.ParseSpecFromJson(model.OnnxInputSpec)).Shape);
+        Assert.Equal([1L, 5L], Assert.Single(OnnxTensorSpecHandler.ParseSpecFromJson(model.OnnxOutputSpec)).Shape);
     }
 
     [Fact]
