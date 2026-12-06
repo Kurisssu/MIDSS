@@ -57,7 +57,8 @@
                                 <RadzenColumn Size="6" SizeMD="2">
                                     <RadzenText Text="@L["Common.Status"]" TextStyle="TextStyle.Caption" style="color: var(--rz-text-tertiary-color);" />
                                     <div>
-                                        <RadzenBadge BadgeStyle="@GetStatusBadgeStyle(item.Status)" Text="@item.Status" />
+                                        <RadzenBadge BadgeStyle="@(IsCancelled(item) ? BadgeStyle.Light : GetStatusBadgeStyle(item.Status))"
+                                                     Text="@(IsCancelled(item) ? L["Common.StatusCancelled"].Value : item.Status)" />
                                     </div>
                                 </RadzenColumn>
                                 <RadzenColumn Size="6" SizeMD="2">
@@ -125,6 +126,10 @@
     {
         Navigation.NavigateTo($"/studies/{item.OrthancStudyId}");
     }
+
+    // A cancelled job is stored as Failed with a fixed error message (see AnalysisJobState).
+    private static bool IsCancelled(AIAnalysisJobListItemDto item) =>
+        item.Status == AnalysisJobStatus.Failed && item.ErrorMessage == AnalysisJobStatus.CancelledByUser;
 
     private static BadgeStyle GetStatusBadgeStyle(string status) => status switch
     {

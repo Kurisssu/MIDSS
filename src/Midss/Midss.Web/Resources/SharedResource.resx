@@ -612,6 +612,27 @@
   <data name="Progress.StatusFailed" xml:space="preserve">
     <value>The analysis failed. Check the error message.</value>
   </data>
+  <data name="Progress.StatusCancelled" xml:space="preserve">
+    <value>The analysis was cancelled by the user.</value>
+  </data>
+  <data name="Progress.Cancel" xml:space="preserve">
+    <value>Cancel analysis</value>
+  </data>
+  <data name="Progress.CancelConfirmTitle" xml:space="preserve">
+    <value>Cancel the analysis</value>
+  </data>
+  <data name="Progress.CancelConfirm" xml:space="preserve">
+    <value>Cancel this analysis? A queued analysis will not start; a running one finishes, but its result is discarded.</value>
+  </data>
+  <data name="Progress.Cancelled" xml:space="preserve">
+    <value>The analysis was cancelled.</value>
+  </data>
+  <data name="Progress.CancelFailed" xml:space="preserve">
+    <value>The analysis could not be cancelled. It may have finished in the meantime.</value>
+  </data>
+  <data name="Common.StatusCancelled" xml:space="preserve">
+    <value>Cancelled</value>
+  </data>
   <data name="Results.PageTitle" xml:space="preserve">
     <value>Analysis result — MIDSS</value>
   </data>

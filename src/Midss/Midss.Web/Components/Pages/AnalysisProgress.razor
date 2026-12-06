@@ -1,9 +1,11 @@
 @page "/analysis/{JobIdStr}"
 @using Midss.Core.Entities
 @attribute [Authorize]
+@implements IAsyncDisposable
 @inject MidssApiClient Api
 @inject NavigationManager Navigation
 @inject NotificationService Notification
+@inject DialogService DialogService
 @inject IStringLocalizer<SharedResource> L
 @using System.Timers
 
@@ -31,13 +33,14 @@
                 </RadzenStack>
             </RadzenColumn>
             <RadzenColumn>
-                <RadzenBadge BadgeStyle="@GetStatusBadgeStyle(job.Status)" Text="@job.Status" />
+                <RadzenBadge BadgeStyle="@(IsCancelled ? BadgeStyle.Light : GetStatusBadgeStyle(job.Status))"
+                             Text="@(IsCancelled ? L["Common.StatusCancelled"].Value : job.Status)" />
             </RadzenColumn>
         </RadzenRow>
 
         <RadzenCard>
             <RadzenStack Gap="1rem">
-                <RadzenText Text="@GetStatusMessage(job.Status)" TextStyle="TextStyle.Body1" />
+                <RadzenText Text="@(IsCancelled ? L["Progress.StatusCancelled"].Value : GetStatusMessage(job.Status))" TextStyle="TextStyle.Body1" />
                 <RadzenProgressBar Value="@GetProgressValue(job.Status)" ShowValue="false" />
             </RadzenStack>
         </RadzenCard>
@@ -98,7 +101,7 @@
             </RadzenCard>
         }
 
-        @if (!string.IsNullOrWhiteSpace(job.ErrorMessage))
+        @if (!string.IsNullOrWhiteSpace(job.ErrorMessage) && !IsCancelled)
         {
             <RadzenAlert AlertStyle="AlertStyle.Danger" Shade="Shade.Light" AllowClose="false">
                 <RadzenText Text="@L["Progress.Error", job.ErrorMessage]" />
@@ -111,6 +114,8 @@
                 <RadzenColumn Size="12" SizeMD="6" class="rz-text-align-end">
                     <RadzenStack Orientation="Orientation.Horizontal" JustifyContent="JustifyContent.End" Gap="0.75rem" AlignItems="AlignItems.Center">
                         <RadzenText Text="@L["Common.AutoRefresh5s"]" TextStyle="TextStyle.Caption" style="color: var(--rz-text-tertiary-color);" />
+                        <RadzenButton Text="@L["Progress.Cancel"]" Icon="cancel" ButtonStyle="ButtonStyle.Danger" Variant="Variant.Outlined"
+                                      Size="ButtonSize.Small" Click="@CancelAnalysis" IsBusy="@isCancelling" />
                         <RadzenButton Text="@L["Common.Reload"]" Icon="refresh" ButtonStyle="ButtonStyle.Secondary" Size="ButtonSize.Small"
                                       Click="@RefreshStatus" />
                     </RadzenStack>
@@ -128,6 +133,12 @@
     private AIAnalysisJobStatusDto? job;
     private bool isLoading = true;
     private Timer? refreshTimer;
+    private bool isCancelling;
+
+    // A cancelled job is stored as Failed with a fixed error message (see AnalysisJobState).
+    private bool IsCancelled => job is not null
+        && job.Status == AnalysisJobStatus.Failed
+        && job.ErrorMessage == AnalysisJobStatus.CancelledByUser;
 
     protected override async Task OnInitializedAsync()
     {
@@ -178,6 +189,35 @@
         refreshTimer.Start();
     }
 
+    private async Task CancelAnalysis()
+    {
+        var confirmed = await DialogService.Confirm(
+            L["Progress.CancelConfirm"],
+            L["Progress.CancelConfirmTitle"],
+            new ConfirmOptions { OkButtonText = L["Progress.Cancel"], CancelButtonText = L["Common.No"] });
+        if (confirmed != true)
+            return;
+
+        isCancelling = true;
+        try
+        {
+            if (await Api.CancelAnalysisAsync(JobId))
+                Notification.Notify(NotificationSeverity.Info, L["Progress.Cancelled"]);
+            else
+                Notification.Notify(NotificationSeverity.Warning, L["Progress.CancelFailed"]);
+        }
+        catch (Exception ex)
+        {
+            Notification.Notify(NotificationSeverity.Error, L["Common.Error"], ex.Message);
+        }
+        finally
+        {
+            isCancelling = false;
+        }
+
+        await RefreshStatus();
+    }
+
     private void ShowResultDetails()
     {
         if (job != null)
@@ -224,8 +264,9 @@
 
     private static string FormatDateTime(DateTime dt) => dt.ToString("yyyy-MM-dd HH:mm:ss");
 
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         refreshTimer?.Dispose();
+        return ValueTask.CompletedTask;
     }
 }

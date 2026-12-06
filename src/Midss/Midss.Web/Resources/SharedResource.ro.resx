@@ -612,6 +612,27 @@
   <data name="Progress.StatusFailed" xml:space="preserve">
     <value>Analiza a eșuat. Verifică mesajul de eroare.</value>
   </data>
+  <data name="Progress.StatusCancelled" xml:space="preserve">
+    <value>Analiza a fost anulată de utilizator.</value>
+  </data>
+  <data name="Progress.Cancel" xml:space="preserve">
+    <value>Anulează analiza</value>
+  </data>
+  <data name="Progress.CancelConfirmTitle" xml:space="preserve">
+    <value>Anularea analizei</value>
+  </data>
+  <data name="Progress.CancelConfirm" xml:space="preserve">
+    <value>Anulezi această analiză? O analiză din coadă nu va mai porni; una în curs se termină, dar rezultatul ei nu se păstrează.</value>
+  </data>
+  <data name="Progress.Cancelled" xml:space="preserve">
+    <value>Analiza a fost anulată.</value>
+  </data>
+  <data name="Progress.CancelFailed" xml:space="preserve">
+    <value>Analiza nu a putut fi anulată. Este posibil să se fi terminat între timp.</value>
+  </data>
+  <data name="Common.StatusCancelled" xml:space="preserve">
+    <value>Anulată</value>
+  </data>
   <data name="Results.PageTitle" xml:space="preserve">
     <value>Rezultatul analizei — MIDSS</value>
   </data>
