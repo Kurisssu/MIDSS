@@ -1,0 +1,18 @@
+<Project>
+  <!--
+    SixLabors.ImageSharp stays on 3.1.x on purpose: the patched 3.2 line refuses Release builds
+    without a Six Labors license key. MIDSS only decodes PNG images that it encodes itself from
+    DICOM pixel data (AIInferenceService), so the code paths named in these advisories (TIFF
+    CCITT / fax / BigTIFF codecs, ICC CLUT parsing, HistogramEqualization) are never reached.
+    Revisit if ImageSharp ever reads user-supplied files, or move to >= 3.2.0 once a license key
+    is configured (SixLaborsLicenseKey).
+  -->
+  <ItemGroup>
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-gwg2-r3hj-4w44" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-j3p4-wp97-rph4" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-j9gm-c75j-xc9q" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-jjfr-hcj7-qf5w" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-v76p-62qx-wwq2" />
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-wmxv-xphr-5c9g" />
+  </ItemGroup>
+</Project>
