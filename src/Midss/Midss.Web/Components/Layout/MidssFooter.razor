@@ -1,4 +1,5 @@
 @inject NavigationManager Navigation
+@inject IConfiguration Config
 @inject IStringLocalizer<SharedResource> L
 
 <footer class="midss-footer">
@@ -43,7 +44,7 @@
                         </a>
                     </li>
                     <li>
-                        <a href="/hangfire" target="_blank" rel="noopener noreferrer">
+                        <a href="@HangfireUrl" target="_blank" rel="noopener noreferrer">
                             Hangfire dashboard
                         </a>
                     </li>
@@ -102,3 +103,8 @@
         </div>
     </div>
 </footer>
+
+@code {
+    // The dashboard is served by the API, not by this Blazor app.
+    private string HangfireUrl => $"{(Config["Api:BaseUrl"] ?? "https://localhost:7006").TrimEnd('/')}/hangfire";
+}

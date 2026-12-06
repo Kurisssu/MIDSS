@@ -327,16 +327,19 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.UseRateLimiter();
-if (app.Environment.IsDevelopment())
-{
-    // Hangfire dashboard (DEV)
-    app.UseHangfireDashboard("/hangfire", new Hangfire.DashboardOptions
-    {
-        Authorization = new[] { new HangfireDashboardAuthFilter() }
-    });
-}
-
 
 app.MapControllers();
+
+if (app.Environment.IsDevelopment())
+{
+    // Hangfire dashboard (DEV). It is mapped as an endpoint marked AllowAnonymous so the
+    // API's fallback policy (authenticated user + active institution) does not answer 401:
+    // a browser opening /hangfire carries no JWT. Access is decided by the dashboard's
+    // own filter instead (loopback requests or an Admin user).
+    app.MapHangfireDashboard("/hangfire", new Hangfire.DashboardOptions
+    {
+        Authorization = new[] { new HangfireDashboardAuthFilter() }
+    }).AllowAnonymous();
+}
 
 await app.RunAsync();
