@@ -822,6 +822,9 @@
   <data name="Users.EmailFailed" xml:space="preserve">
     <value>Sending the email failed. The new account was automatically withdrawn.</value>
   </data>
+  <data name="Users.EmailFailedAccountKept" xml:space="preserve">
+    <value>Sending the email failed. In Development mode the account was kept: activate it with the link below.</value>
+  </data>
   <data name="Users.DevModeHint" xml:space="preserve">
     <value>Development mode: you can use the link below manually.</value>
   </data>

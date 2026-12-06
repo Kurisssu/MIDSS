@@ -185,17 +185,26 @@ namespace Midss.Api.Controllers
 
             if (!sent)
             {
+                // In Development the account is kept and the link is returned, so it can be
+                // activated by hand without SMTP configured locally. Rolling the account back
+                // here would leave the returned link pointing at a user that no longer exists.
+                if (_env.IsDevelopment())
+                {
+                    _logger.LogWarning(
+                        "Invitation email failed for {Recipient}. Account kept for manual activation (Development).",
+                        user.Email);
+                    return Ok(new InviteUserResponse(user.Id, user.Email!, EmailSent: false, FallbackLink: link));
+                }
+
                 // Compensating action — roll back the orphan account so the admin
                 // can retry the invitation cleanly. Avoids "ghost" inactive users.
+                // Outside Development the link is NEVER returned.
                 var deletion = await _users.DeleteAsync(user);
                 _logger.LogError(
                     "Invitation email failed for {Recipient}. User rollback Succeeded={Rollback}.",
                     user.Email, deletion.Succeeded);
 
-                // In Development, return the link as a fallback so manual handoff still works
-                // (no need for SMTP to be configured locally). Production NEVER leaks the link.
-                var fallback = _env.IsDevelopment() ? link : null;
-                return Ok(new InviteUserResponse(Guid.Empty, user.Email!, EmailSent: false, FallbackLink: fallback));
+                return Ok(new InviteUserResponse(Guid.Empty, user.Email!, EmailSent: false, FallbackLink: null));
             }
 
             // Audit trail — recipient + admin + expiry. NEVER the token itself.

@@ -822,6 +822,9 @@
   <data name="Users.EmailFailed" xml:space="preserve">
     <value>Trimiterea emailului a eșuat. Contul nou a fost retras automat.</value>
   </data>
+  <data name="Users.EmailFailedAccountKept" xml:space="preserve">
+    <value>Trimiterea emailului a eșuat. În modul Development contul a fost păstrat: activează-l cu linkul de mai jos.</value>
+  </data>
   <data name="Users.DevModeHint" xml:space="preserve">
     <value>Modul Development: poți folosi linkul de mai jos manual.</value>
   </data>

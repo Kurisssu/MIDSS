@@ -161,10 +161,10 @@
             }
             else
             {
-                @* SMTP failed — fallback link is shown only in Development (server-controlled). *@
+                @* SMTP failed — the server keeps the account and returns the link only in Development. *@
                 <RadzenText Text="@L["Users.EmailUnavailable"]" TextStyle="TextStyle.H6" class="rz-mb-3" />
                 <RadzenAlert AlertStyle="AlertStyle.Warning" AllowClose="false" class="rz-mb-3">
-                    @L["Users.EmailFailed"]
+                    @(string.IsNullOrWhiteSpace(_inviteResult.FallbackLink) ? L["Users.EmailFailed"] : L["Users.EmailFailedAccountKept"])
                 </RadzenAlert>
                 @if (!string.IsNullOrWhiteSpace(_inviteResult.FallbackLink))
                 {
