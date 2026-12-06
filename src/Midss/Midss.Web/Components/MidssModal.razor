@@ -65,6 +65,8 @@
         }
     }
 
+    private static readonly RenderFragment EmptyContent = _ => { };
+
     private async Task OpenAsync()
     {
         _isOpen = true;
@@ -91,7 +93,7 @@
         {
             await DialogService.OpenAsync(
                 title: string.Empty,
-                childContent: _ => content,
+                childContent: _ => content ?? EmptyContent,
                 options: options);
         }
         finally

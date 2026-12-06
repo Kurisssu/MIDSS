@@ -156,7 +156,7 @@
     {
         var result = await DialogService.OpenAsync<UploadModelDialog>(
             L["AIModels.UploadDialogTitle"],
-            new Dictionary<string, object>
+            new Dictionary<string, object?>
             {
                 { "OnUploadComplete", EventCallback.Factory.Create(this, LoadModels) }
             },
@@ -179,7 +179,7 @@
     {
         await DialogService.OpenAsync<AIModelDetailsDialog>(
             L["AIModels.DetailsDialogTitle"],
-            new Dictionary<string, object> { { "Model", model } },
+            new Dictionary<string, object?> { { "Model", model } },
             new DialogOptions
             {
                 Width = "560px",
@@ -194,7 +194,7 @@
     {
         var result = await DialogService.OpenAsync<EditModelMetadataDialog>(
             L["AIModels.EditDialogTitle"],
-            new Dictionary<string, object> { { "Model", model } },
+            new Dictionary<string, object?> { { "Model", model } },
             new DialogOptions
             {
                 Width = "700px",

@@ -213,7 +213,7 @@
 
     private void OnRowClick(DataGridRowMouseEventArgs<StudySummary> args)
     {
-        if (!_showDeleteDialog)
+        if (!_showDeleteDialog && args.Data is not null)
             GoToStudy(args.Data.OrthancStudyId);
     }
 
